@@ -1,0 +1,11 @@
+{
+  "ipBind": "127.0.0.1",
+  "broadcast": "127.0.0.1",
+  "portaMedidas": 5000,
+  "portaComandosMU": 5001,
+  "portaEventos": 5002,
+  "destinosExtrasTrip": [],
+  "ipMUPorFormula": false,
+  "rcvbufBytes": 4194304,
+  "timeoutMUs": 1.0
+}

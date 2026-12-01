@@ -1,0 +1,4 @@
+{
+  "padrao": { "curva": "NI", "pickup": 6.0, "dial": 0.1, "limite50": 30.0 },
+  "3":      { "curva": "EI", "pickup": 5.0, "dial": 0.2, "limite50": 25.0 }
+}

@@ -1,0 +1,13 @@
+[project]
+name = "modulo2-protecao"
+version = "0.1.0"
+description = "Módulo 2 do trabalho de SCTR: proteção de sobrecorrente 50/51 em tempo real"
+requires-python = ">=3.12"
+dependencies = []          # só biblioteca padrão (relatório, seção 3.5)
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["testes"]
+pythonpath = ["src"]
