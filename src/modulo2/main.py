@@ -150,8 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     receptora.parar()
     supervisor.parar()
     config.parar()
-    registro.encerrar_todas()
-    for t in (receptora, supervisor, config):
+    mus = registro.encerrar_todas()
+    for t in (receptora, supervisor, config, *mus):   # espera as MUs gravarem o resumo
         t.join(1)
     log.registrar("fim", trips=trip.trips, piorRt01Ms=round(trip.pior_rt01_ms, 3),
                   **receptora.contadores())

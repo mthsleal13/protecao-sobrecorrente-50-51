@@ -38,7 +38,7 @@ São os **"atores" da demo**. Não fazem parte do Módulo 2:
 | Opção | Padrão | Para quê |
 |---|---|---|
 | `--mus 3` | 3 | quantas MUs |
-| `--falta-mu 2` | MU 2 | qual MU terá a falta |
+| `--falta-mu 2` | MU 2 | qual MU terá a falta (**0 = todas juntas**, ensaio T10) |
 | `--corrente 40` | 40 A | acima de 30 A → **função 50**; 12 A → **função 51** |
 | `--apos 3` | 3 s | quando começa a falta |
 | `--duracao 0.5` | 0,5 s | quanto dura |
@@ -58,6 +58,19 @@ São os **"atores" da demo**. Não fazem parte do Módulo 2:
 **3. Resumo no Ctrl+C**: quantos trips chegaram e se alguma cópia se perdeu.
 
 O "tempo no Módulo 2" mostrado aqui vem dos horários dos pacotes, que só têm precisão de 1 ms. O valor preciso é o `rt01Ms` no log do Módulo 2.
+
+## `analisar_rt01.py`: o resumo das medições
+
+Lê o log do Módulo 2 e calcula o **RT-01** de cada trip (o `rt01Ms`, do pacote chegar até a 1ª cópia do trip sair):
+- `python3 ferramentas/analisar_rt01.py logs/medicoes/t9.jsonl` → mediana, 90 %, 99 %, **pior caso**, quantos passaram de **5 ms** e um histograma em texto
+- `--csv arquivo.csv` → grava o tempo de cada trip, para fazer um gráfico
+
+## `medir.sh` e `grafico_rt01.py`: o resultado medido
+
+- `./ferramentas/medir.sh normal` (ou `sudo ./ferramentas/medir.sh sudo`, num Terminal) → roda o **T9** e o **T10** sozinho (cerca de 6 min) e grava tudo em `logs/medicoes/`
+- `python3 ferramentas/grafico_rt01.py saida.svg "nome=log.jsonl" ...` → o gráfico da apresentação (um ponto por trip)
+
+O resultado está em `docs/resultado-medido.md`.
 
 ---
 

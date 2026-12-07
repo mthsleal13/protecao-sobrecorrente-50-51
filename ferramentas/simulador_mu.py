@@ -8,6 +8,7 @@ Exemplos:
   python3 ferramentas/simulador_mu.py --corrente 12 --duracao 2  # falta leve: atua a 51
   python3 ferramentas/simulador_mu.py --repetir 2 --tempo 60     # uma falta a cada 2 s (ensaio T9)
   python3 ferramentas/simulador_mu.py --sem-resposta             # não responde o 100/10 (ensaio T7)
+  python3 ferramentas/simulador_mu.py --mus 10 --falta-mu 0 --repetir 0.3   # 10 MUs em falta juntas (T10)
 """
 
 from __future__ import annotations
@@ -117,7 +118,7 @@ def main() -> None:
     p.add_argument("--destino", default="127.0.0.1", help="IP do Módulo 2 ou broadcast")
     p.add_argument("--porta", type=int, default=5000)
     p.add_argument("--porta-comandos", type=int, default=5001)
-    p.add_argument("--falta-mu", type=int, default=2, help="MU que terá a falta")
+    p.add_argument("--falta-mu", type=int, default=2, help="MU que terá a falta (0 = todas, ensaio T10)")
     p.add_argument("--corrente", type=float, default=40.0, help="corrente da falta (A)")
     p.add_argument("--apos", type=float, default=3.0, help="segundos até a 1ª falta")
     p.add_argument("--duracao", type=float, default=0.5, help="duração da falta (s)")
@@ -137,26 +138,33 @@ def main() -> None:
                      daemon=True).start()
 
     print(f"Simulando {args.mus} MUs -> {args.destino}:{args.porta}. "
-          f"Falta de {args.corrente} A na MU{args.falta_mu:02d} em {args.apos} s. Ctrl+C para parar.")
+          f"Falta de {args.corrente} A na "
+          + ("em todas as MUs" if args.falta_mu == 0 else f"MU{args.falta_mu:02d}")
+          + f" em {args.apos} s. Ctrl+C para parar.")
     inicio = time.perf_counter()
     proxima_falta = inicio + args.apos
     faltas = 0
+    alvos = list(mus.values()) if args.falta_mu == 0 else [mus[args.falta_mu]]
     try:
         while args.tempo <= 0 or time.perf_counter() - inicio < args.tempo:
             agora = time.perf_counter()
-            alvo = mus.get(args.falta_mu)
-
-            # Começo e fim da falta.
-            if alvo and not alvo.em_falta and agora >= proxima_falta:
-                alvo.comecar_falta(args.corrente)
+            # Começo e fim da falta (em uma MU, ou em todas com --falta-mu 0).
+            if agora >= proxima_falta and not any(m.em_falta for m in alvos):
                 faltas += 1
-                print(f"MU{alvo.id:02d}: FALTA nº {faltas}, {args.corrente} A na fase A (99/2 em rajada)", flush=True)
+                for alvo in alvos:
+                    alvo.comecar_falta(args.corrente)
+                if args.repetir <= 0 or faltas % 100 == 1:
+                    nomes = "todas as MUs" if len(alvos) > 1 else f"MU{alvos[0].id:02d}"
+                    print(f"{nomes}: FALTA nº {faltas}, {args.corrente} A na fase A (99/2 em rajada)", flush=True)
                 proxima_falta = agora + args.repetir if args.repetir > 0 else float("inf")
-            if alvo and alvo.em_falta:
+            for alvo in alvos:
+                if not alvo.em_falta:
+                    continue
                 passou = agora - alvo.inicio_falta
                 if passou >= args.duracao:
                     alvo.terminar_falta()
-                    print(f"MU{alvo.id:02d}: fim da falta, volta a {CORRENTE_NORMAL} A", flush=True)
+                    if args.repetir <= 0:
+                        print(f"MU{alvo.id:02d}: fim da falta, volta a {CORRENTE_NORMAL} A", flush=True)
                 elif passou >= AUTO_REDUZ_S and alvo.passo == PASSO_RAJADA:
                     alvo.passo = PASSO_RECONHECIDO      # reduz sozinha sem 100/10
 

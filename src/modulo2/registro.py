@@ -63,13 +63,14 @@ class RegistroMUs:
         with self._trava:
             return list(self._mus.values())
 
-    def encerrar_todas(self) -> None:
-        """Desligamento do programa (Ctrl+C)."""
+    def encerrar_todas(self) -> list[ThreadMU]:
+        """Desligamento do programa (Ctrl+C). Devolve as threads, para esperar."""
         with self._trava:
             mus = list(self._mus.values())
             self._mus.clear()
         for mu in mus:
             mu.encerrar()
+        return mus
 
     def __len__(self) -> int:
         with self._trava:
