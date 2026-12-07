@@ -7,7 +7,7 @@ O Módulo 2 é o **cérebro da proteção** de uma subestação simulada. Ele re
 
 ## O sistema, em uma tabela
 
-O trabalho da turma é um sistema de proteção dividido em 6 módulos, que conversam por pacotes JSON na rede. **Este repositório é só o Módulo 2.**
+O trabalho do grupo é um sistema de proteção dividido em 6 módulos, que conversam por pacotes JSON na rede. **Este repositório é só o Módulo 2.**
 
 | Módulo | Tipo | O que faz |
 |---|---|---|
