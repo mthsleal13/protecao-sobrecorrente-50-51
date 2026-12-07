@@ -72,14 +72,34 @@ sequenceDiagram
 
 ## Como funciona por dentro
 
+```mermaid
+flowchart LR
+    MU(["MUs<br/>porta 5000"]) --> R["<b>Receptora</b><br/>marca a hora e separa por MU"]
+    R -- fila --> T1["<b>Thread da MU 1</b><br/>F50 e F51"]
+    R -- fila --> T2["<b>Thread da MU 2</b><br/>F50 e F51"]
+    R -- fila --> Tn["<b>Thread da MU n</b><br/>F50 e F51"]
+    T1 --> G["<b>GeradorTrip</b>"]
+    T2 --> G
+    Tn --> G
+    G -- "101/1 TRIP ×3<br/>porta 5002" --> RELE(["Relé<br/>Módulo 6"])
+    G -- "100/10<br/>porta 5001" --> MUR(["MU que<br/>disparou"])
+
+    subgraph apoio ["Threads de apoio (fora do caminho rápido)"]
+        S["<b>Supervisor</b> · a cada 100 ms<br/>encerra MU calada há 1 s,<br/>reenvia o 100/10, coleta o lixo"]
+        C["<b>Config</b> · a cada 0,5 s<br/>relê o ajustes.json"]
+        L["<b>Log</b><br/>grava logs/eventos.jsonl"]
+    end
+    C -. ajustes .-> T2
+    S -. encerra .-> Tn
+
+    style R fill:#257de0,color:#fff
+    style T1 fill:#257de0,color:#fff
+    style T2 fill:#257de0,color:#fff
+    style Tn fill:#257de0,color:#fff
+    style G fill:#257de0,color:#fff
 ```
-MUs ──▶ [Receptora] ──fila──▶ [Thread da MU 1: F50 e F51] ──┐
-                    ──fila──▶ [Thread da MU 2: F50 e F51] ──┼──▶ GeradorTrip ──▶ 101/1 ×3 (relé)
-                    ──fila──▶ [Thread da MU n: F50 e F51] ──┘              └──▶ 100/10 (MU)
-        [Supervisor] a cada 100 ms: MU calada há 1 s, reenvio do 100/10, coleta de lixo
-        [Config]     a cada 0,5 s: relê ajustes.json
-        [Log]        grava tudo em logs/eventos.jsonl, fora do caminho rápido
-```
+
+Em azul, o **caminho rápido**: é por ele que um pacote passa até virar trip, em menos de 5 ms.
 
 - **Uma thread por MU:** uma MU em falta nunca atrasa as outras.
 - **A receptora não calcula nada:** marca a hora de chegada e entrega o pacote na fila da MU certa.

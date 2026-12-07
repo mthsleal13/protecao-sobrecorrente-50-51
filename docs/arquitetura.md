@@ -7,16 +7,32 @@ Mudança de 01/12/2026: **Módulo 1 → Módulo 2 e Módulo 2 → demais módulo
 
 ## Threads e filas
 
+```mermaid
+flowchart LR
+    MU(["MUs<br/>99/1, 99/2 · porta 5000"]) --> R["<b>Receptora</b>"]
+    R -- "fila MU 1" --> T1["<b>MU 1</b><br/>F50 ‖ F51"]
+    R -- "fila MU 2" --> T2["<b>MU 2</b><br/>F50 ‖ F51"]
+    R -- "fila MU n" --> Tn["<b>MU n</b><br/>F50 ‖ F51"]
+    R --> REG[("RegistroMUs<br/>idMU → thread")]
+    T1 --> G["<b>GeradorTrip</b>"]
+    T2 --> G
+    Tn --> G
+    G -- "101/1 ×3 · porta 5002" --> OUT(["Módulos 3, 4 e 6"])
+    G -- "100/10 · porta 5001" --> MUR(["MU"])
+
+    S["<b>Supervisor</b> · 100 ms<br/>timeout de 1 s, reenvio do 100/10, gc"] --> REG
+    C["<b>Config</b> · 500 ms<br/>recarrega ajustes.json"] -. ajustes .-> T1
+    L["<b>Log</b><br/>grava logs/eventos.jsonl"]
+    T1 -. "registrar()" .-> L
+    G -. "registrar()" .-> L
+
+    style R fill:#257de0,color:#fff
+    style T1 fill:#257de0,color:#fff
+    style T2 fill:#257de0,color:#fff
+    style Tn fill:#257de0,color:#fff
+    style G fill:#257de0,color:#fff
 ```
-             WiFi (porta 5000)
- MUs ───99/1, 99/2──▶ [Receptora] ──fila MU1──▶ [MU 1: F50 ‖ F51] ─┐
-                          │        ──fila MU2──▶ [MU 2: F50 ‖ F51] ─┼─▶ GeradorTrip ──101/1 ×3──▶ WiFi (5002)
-                          │        ──fila MUn──▶ [MU n: F50 ‖ F51] ─┘        └──100/10──▶ MU (5001)
-                          ▼
-                     RegistroMUs ◀── [Supervisor] (100 ms: timeout 1 s, reenvio 100/10, gc)
-                                     [Config]     (500 ms: recarrega ajustes.json)
-              todas ──registrar()──▶ [Log]        (grava logs/eventos.jsonl)
-```
+
 
 | Thread | Arquivo | Quantas | Prioridade |
 |---|---|---|---|
