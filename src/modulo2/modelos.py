@@ -169,3 +169,7 @@ class ConfigRede:
     ip_mu_por_formula: bool              # 100/10 para 192.168.10.(10+idMU)?
     rcvbuf_bytes: int                    # buffer do socket (4 MB)
     timeout_mus: float                   # 1 s sem pacote: encerra a MU
+    # Deixa outros programas no MESMO computador (ex.: Módulos 3 e 4 na demo)
+    # ouvirem a porta 5000 junto. Desligado: um Módulo 2 esquecido rodando
+    # vira erro "porta ocupada" em vez de dividir os pacotes em silêncio.
+    compartilhar_porta: bool = False

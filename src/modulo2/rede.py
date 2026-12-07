@@ -41,6 +41,9 @@ class CanalUDP:
         # --- Recepção das medidas (porta 5000) ---
         self._rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if cfg.compartilhar_porta and hasattr(socket, "SO_REUSEPORT"):
+            # Vários programas recebem o MESMO broadcast (Linux e Mac).
+            self._rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         self._rx.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, cfg.rcvbuf_bytes)
         self._rx.bind((cfg.ip_bind, cfg.porta_medidas))
         self._rx.settimeout(ESPERA_RECEBER_S)

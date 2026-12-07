@@ -83,6 +83,9 @@ def ler_config_rede(caminho: str | Path) -> ConfigRede:
     por_formula = obj.get("ipMUPorFormula", False)
     if not isinstance(por_formula, bool):
         raise ErroConfig("rede.json: ipMUPorFormula deve ser true/false")
+    compartilhar = obj.get("compartilharPorta", False)
+    if not isinstance(compartilhar, bool):
+        raise ErroConfig("rede.json: compartilharPorta deve ser true/false")
 
     return ConfigRede(
         ip_bind=texto("ipBind"),
@@ -94,6 +97,7 @@ def ler_config_rede(caminho: str | Path) -> ConfigRede:
         ip_mu_por_formula=por_formula,
         rcvbuf_bytes=int(_numero(obj, "rcvbufBytes", "rede.json")),
         timeout_mus=_numero(obj, "timeoutMUs", "rede.json"),
+        compartilhar_porta=compartilhar,
     )
 
 

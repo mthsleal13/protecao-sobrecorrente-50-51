@@ -60,6 +60,9 @@ def main() -> None:
     parar_com_kill()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        # Deixa outro programa (ex.: Módulo 4) ouvir a porta 5002 no mesmo computador.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     sock.bind((args.ip, args.porta))
     print(f"Escutando eventos de proteção na porta {args.porta}. Ctrl+C para parar.\n")
 

@@ -17,19 +17,32 @@ O Módulo 2 é o **cérebro da proteção** do sistema:
 Requisito principal, **RT-01**: no máximo **5 ms** entre receber o pacote e mandar a 1ª cópia do trip.
 Medido em cerca de 17 000 trips: **mediana de 0,5 ms** (veja [Resultado medido](#resultado-medido)).
 
-## O que entra e o que sai pela rede
+## Guia para o grupo
 
-Quem conversa com quem:
+Esta parte é para quem faz os **outros módulos**: o que o Módulo 2 recebe, o que ele envia, em que formato e como testar o seu módulo junto com ele, mesmo sem hardware.
+
+- [Quem conversa com quem](#quem-conversa-com-quem)
+- [Endereços e portas](#endereços-e-portas)
+- [O que cada módulo precisa saber](#o-que-cada-módulo-precisa-saber)
+- [Pacotes que o Módulo 2 envia](#pacotes-que-o-módulo-2-envia)
+- [Como ouvir os pacotes do Módulo 2 (código pronto)](#como-ouvir-os-pacotes-do-módulo-2)
+- [Como testar o seu módulo com o Módulo 2](#como-testar-o-seu-módulo-com-o-módulo-2)
+
+### Quem conversa com quem
 
 ```mermaid
 flowchart LR
     M1["<b>Módulo 1</b><br/>MUs (medição)"]
     M2["<b>Módulo 2</b><br/>proteção 50/51"]
-    OUT["<b>Módulos 3, 6...</b><br/>supervisão, relé"]
+    M3["<b>Módulo 3</b><br/>supervisão"]
+    M4["<b>Módulo 4</b><br/>condições"]
+    M6["<b>Módulo 6</b><br/>relé"]
 
-    M1 -- "99/1, 99/2, 99/3<br/>medidas e estado<br/>(porta 5000)" --> M2
-    M2 -- "100/10<br/>evento reconhecido<br/>(porta 5001)" --> M1
-    M2 -- "101/1 trip e 101/2 fim<br/>(broadcast, porta 5002)" --> OUT
+    M1 -- "99/1, 99/2, 99/3<br/>(porta 5000)" --> M2
+    M2 -- "100/10<br/>(porta 5001)" --> M1
+    M2 -- "101/1 TRIP e 101/2 FIM<br/>(broadcast, porta 5002)" --> M3
+    M2 -- "101/1 e 101/2" --> M4
+    M2 -- "101/1 e 101/2" --> M6
 ```
 
 O que acontece numa falta, passo a passo:
@@ -38,7 +51,7 @@ O que acontece numa falta, passo a passo:
 sequenceDiagram
     participant MU as Módulo 1 (MU)
     participant M2 as Módulo 2
-    participant R as Módulos 3, 6...
+    participant R as Módulos 3, 4 e 6
 
     loop operação normal
         MU->>M2: 99/1 medidas (a cada 10 ms)
@@ -48,31 +61,153 @@ sequenceDiagram
     MU->>M2: 99/2 rajada (a cada 0,83 ms)
     Note over M2: função 50 ou 51 decide
     M2->>R: 101/1 TRIP, 3 cópias (em até 5 ms)
+    Note over R: Módulo 6 abre o relé
     M2->>MU: 100/10 evento reconhecido
     MU-->>M2: resposta ao 100/10
     MU->>M2: 99/2 mais lento (a cada 5 ms)
     Note over MU: corrente volta ao normal
-    M2->>R: 101/2 fim do evento (após 100 ms)
+    M2->>R: 101/2 FIM do evento (após 100 ms)
 ```
 
-Todos os pacotes são **JSON em UDP** e têm no máximo 1472 bytes.
+Todos os pacotes são **JSON compacto em UDP** (UTF-8, um objeto por datagrama, no máximo 1472 bytes).
 
-| Pacote | Direção | Porta | Campos principais |
-|---|---|---|---|
-| **99/1** e **99/2** | Módulo 1 → Módulo 2 | 5000 | `uri`, `versaoSchema` (1.x), `idMU` (1–254), `svID`, `numPct`, `smpCnt` (0–9599), `timeStamping`, `teste`, `idEvento` (só no 99/2), `medidas`: lista de `{fase, corrente, correnteMeioCiclo, qualidade, flags}` |
-| **99/3** | Módulo 1 → Módulo 2 | 5000 | estado e saúde da MU (a cada 1 s); o Módulo 2 só usa o `numPct` |
-| **100/10** | Módulo 2 → MU | 5001 | `idMU`, `idOrigem` = "M2", `numPct`, `comando` = 0 (evento reconhecido), `parametro1` = 5 (o 99/2 passa a sair a cada 5 ms) |
-| resposta ao 100/10 | MU → Módulo 2 | porta de origem do 100/10 | `refNumPct`, `reconhecimento` (a MU manda também `resultado`, `codigoErro` e `estado`) |
-| **101/1** trip | Módulo 2 → todos | 5002 | `evento` = "TRIP", `idMU`, `svID`, `idEventoProtecao`, `copia` (1, 2, 3), `funcao` ("50"/"51"), `fase`, `corrente`, `ajuste`, `timeStampingMedida`, `timeStampingRecepcao`, `timeStampingTrip`, `teste` |
-| **101/2** fim do evento | Módulo 2 → todos | 5002 | `evento` = "FIM_EVENTO", `idMU`, `idEventoProtecao`, `funcao`, `timeStampingFim`, `duracaoMs`, `teste` |
+### Endereços e portas
 
-**Regras que os outros módulos precisam saber:**
-- As 3 cópias de um trip têm o **mesmo `idEventoProtecao`**: o relé abre na 1ª e ignora as outras. Quem conta eventos (Módulo 4) também deve ignorar as cópias repetidas.
-- O campo `evento` ("TRIP" ou "FIM_EVENTO") diz o tipo do pacote em texto, para facilitar as condições do Módulo 4.
-- Dois programas no mesmo computador ouvindo a porta 5002 (por exemplo, os Módulos 4 e 6) precisam abrir o socket com `SO_REUSEADDR`/`SO_REUSEPORT`.
-- Campos desconhecidos são ignorados, então dá para acrescentar campos sem quebrar nada.
-- O 100/10 é reenviado até 3 vezes (a cada 100 ms) com o **mesmo `numPct`**, até a MU responder.
-- O 100/10 vai para o **IP de origem** do pacote da MU (funciona com DHCP).
+| O quê | Valor | Observação |
+|---|---|---|
+| Rede | 192.168.10.0/24 | a mesma do relatório do Módulo 1 |
+| IP do Módulo 2 | **192.168.10.21** (fixo) | precisa estar no `ipsPermitidos` das MUs |
+| IP das MUs | 192.168.10.(10 + idMU) | o Módulo 2 responde ao IP de origem, então DHCP também funciona |
+| PC do Módulo 3 | 192.168.10.31 | também é o servidor SNTP |
+| Porta **5000** | medidas (99/1, 99/2, 99/3) | broadcast das MUs; o Módulo 2 escuta |
+| Porta **5001** | comandos para a MU (100/10) | o Módulo 2 envia |
+| Porta **5002** | eventos de proteção (101/1, 101/2) | o Módulo 2 envia em **broadcast** (192.168.10.255) |
+
+### O que cada módulo precisa saber
+
+**Módulo 1 (MU):**
+- O Módulo 2 lê os pacotes **99/1** e **99/2** na porta 5000. Os campos obrigatórios são `uri`, `versaoSchema` ("1.x"), `idMU` (1–254), `numPct`, `smpCnt` (0–9599), `timeStamping` e `medidas` (cada uma com `fase`, `corrente` e `qualidade`). O 99/2 traz também `correnteMeioCiclo`, que é usado na função 50.
+- A saturação vem em `flags` (`"SATURACAO"`). Fase com `qualidade: "INVALIDA"` é ignorada, e a fase `N` não entra na 50 nem na 51.
+- Depois do trip, a MU recebe um **100/10** (comando 0, `parametro1` = 5 ms) e deve responder ao IP e à porta de origem com `refNumPct` e `reconhecimento`. Sem resposta, o Módulo 2 reenvia até 3 vezes, a cada 100 ms, com o mesmo `numPct`.
+
+**Módulo 3 (supervisão):**
+- Ouve a porta 5002 para mostrar **qual MU teve curto** (`idMU`), qual função atuou (`funcao`), a fase, a corrente e quando a falta acabou (101/2, com `duracaoMs`).
+- O Módulo 2 **não** comanda o relé diretamente: quem abre é o Módulo 6, ao receber o 101/1. Os comandos de abrir e fechar do operador vão do Módulo 3 para o Módulo 6, sem passar pelo Módulo 2.
+
+**Módulo 4 (condições):**
+- Todos os campos do 101/1 e do 101/2 podem entrar numa condição. O campo **`evento`** traz `"TRIP"` ou `"FIM_EVENTO"`.
+- Exemplo: `Ia > 15A && IDMU = 3 && PCT_mod2 = trip` vira `corrente > 15 && idMU == 3 && evento == "TRIP"`.
+- **Cada trip chega 3 vezes** (as 3 cópias). Para a condição não disparar 3 vezes, ignore as cópias com um `idEventoProtecao` que você já viu.
+
+**Módulo 6 (relé):**
+- Ao receber um **101/1** com o `idMU` associado ao seu relé, **abra o relé**. Use a 1ª cópia que chegar e ignore as outras (mesmo `idEventoProtecao`).
+- No orçamento de tempo, o Módulo 6 tem **até 10 ms** para abrir. A cadeia Módulo 1 + Módulo 2 + Módulo 6 precisa ficar abaixo de 32 ms.
+- O 101/2 avisa que a falta acabou. Ele **não** manda fechar o relé: fechar é decisão do operador (Módulo 3).
+
+### Pacotes que o Módulo 2 envia
+
+Exemplos reais, gerados pelo próprio código.
+
+**101/1: TRIP** (broadcast, porta 5002, 3 cópias com 1 ms entre elas)
+
+```json
+{"uri":"101/1","versaoSchema":"1.0","evento":"TRIP","idOrigem":"M2","numPct":118,"idMU":3,"svID":"MU03","idEventoProtecao":42,"copia":1,"funcao":"50","fase":"A","corrente":41.237,"ajuste":30.0,"idEventoMU":7,"timeStampingMedida":"2026-12-08T14:32:05.470Z","timeStampingRecepcao":"2026-12-08T14:32:05.471Z","timeStampingTrip":"2026-12-08T14:32:05.472Z","teste":false}
+```
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `uri` | texto | `"101/1"` |
+| `versaoSchema` | texto | `"1.0"` |
+| `evento` | texto | `"TRIP"` |
+| `idOrigem` | texto | `"M2"` |
+| `numPct` | inteiro | contador de pacotes do Módulo 2 (cada cópia tem o seu) |
+| `idMU`, `svID` | inteiro, texto | **MU onde ocorreu o curto**: é por ele que o Módulo 6 sabe qual relé abrir |
+| `idEventoProtecao` | inteiro | identificador do trip, **igual nas 3 cópias** |
+| `copia` | inteiro | 1, 2 ou 3 |
+| `funcao` | texto | `"50"` (instantânea) ou `"51"` (temporizada) |
+| `fase` | texto | `"A"`, `"B"` ou `"C"` |
+| `corrente` | número | corrente que causou o trip (A) |
+| `ajuste` | número | ajuste ultrapassado: `limite50` na 50, `pickup` na 51 (A) |
+| `idEventoMU` | inteiro | `idEvento` da MU (só aparece se a MU mandou) |
+| `timeStampingMedida` | texto | horário da medida, dado pela MU (ISO 8601 UTC) |
+| `timeStampingRecepcao` | texto | quando o Módulo 2 recebeu a medida |
+| `timeStampingTrip` | texto | quando o Módulo 2 enviou esta cópia |
+| `teste` | booleano | `true` se a medida veio de simulação ou do modo de teste |
+
+**101/2: FIM DO EVENTO** (broadcast, porta 5002, uma vez, quando a corrente fica 100 ms abaixo do pickup)
+
+```json
+{"uri":"101/2","versaoSchema":"1.0","evento":"FIM_EVENTO","idOrigem":"M2","numPct":121,"idMU":3,"svID":"MU03","idEventoProtecao":42,"funcao":"50","timeStampingFim":"2026-12-08T14:32:06.852Z","duracaoMs":1380,"teste":false}
+```
+
+`idEventoProtecao` é o mesmo do trip que terminou, e `duracaoMs` é o tempo entre o trip e o fim.
+
+**100/10: EVENTO RECONHECIDO** (para a MU que disparou, porta 5001)
+
+```json
+{"uri":"100/10","versaoSchema":"1.0","idMU":3,"idOrigem":"M2","numPct":57,"comando":0,"parametro1":5}
+```
+
+**Regras gerais:**
+- Campos desconhecidos devem ser **ignorados**. Assim dá para acrescentar campos sem quebrar ninguém.
+- Os horários estão em ISO 8601 UTC, com milissegundos (`...T14:32:05.470Z`).
+
+### Como ouvir os pacotes do Módulo 2
+
+Código Python pronto para os Módulos 3, 4 e 6. Ele já ignora as cópias repetidas e funciona mesmo com outro programa ouvindo a porta 5002 no mesmo computador:
+
+```python
+import json
+import socket
+
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+if hasattr(socket, "SO_REUSEPORT"):          # vários programas na mesma porta (Linux/Mac)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+sock.bind(("0.0.0.0", 5002))
+
+vistos = set()                               # idEventoProtecao já tratados
+while True:
+    dados, (ip, _) = sock.recvfrom(2048)
+    ev = json.loads(dados)
+    if ev.get("evento") == "TRIP":
+        if ev["idEventoProtecao"] in vistos:
+            continue                         # cópia 2 ou 3: ignora
+        vistos.add(ev["idEventoProtecao"])
+        print(f"TRIP na MU {ev['idMU']}: função {ev['funcao']}, fase {ev['fase']}, {ev['corrente']} A")
+    elif ev.get("evento") == "FIM_EVENTO":
+        print(f"Fim do evento na MU {ev['idMU']} ({ev['duracaoMs']} ms)")
+```
+
+No Windows não existe `SO_REUSEPORT`. Lá, só o `SO_REUSEADDR` já permite que vários programas recebam o broadcast.
+
+### Como testar o seu módulo com o Módulo 2
+
+Não precisa de hardware: o `simulador_mu.py` faz o papel do Módulo 1, seguindo o formato do relatório dele, e o Módulo 2 roda de verdade.
+
+**Tudo no mesmo computador** (o seu módulo, o Módulo 2 e o simulador):
+
+```bash
+# 1. O Módulo 2, dividindo as portas com os outros programas
+PYTHONPATH=src python3 -m modulo2 --rede config/rede-demo.json
+
+# 2. O seu módulo, ouvindo a porta 5002 (e a 5000, se precisar das medidas)
+
+# 3. As MUs simuladas, em broadcast, para todos receberem
+python3 ferramentas/simulador_mu.py --destino 255.255.255.255                          # falta de 40 A → trip 50
+python3 ferramentas/simulador_mu.py --destino 255.255.255.255 --corrente 12 --duracao 2 # falta de 12 A → trip 51
+```
+
+O `rede-demo.json` manda os eventos para `255.255.255.255` e liga `compartilharPorta`. Assim, os Módulos 3 e 4 podem ouvir a porta 5000 junto com o Módulo 2, e vários programas podem ouvir a 5002. Testado: com o Módulo 2, o relé (`escuta_eventos.py`) e mais dois ouvintes no mesmo computador, todos receberam todos os pacotes.
+
+**Em computadores separados**, na rede do laboratório:
+
+```bash
+PYTHONPATH=src python3 -m modulo2                                       # usa config/rede.json (192.168.10.255)
+python3 ferramentas/simulador_mu.py --destino 192.168.10.255            # em qualquer PC da rede
+```
+
+O `escuta_eventos.py` é um exemplo de Módulo 6 pronto: ele abre o relé na 1ª cópia e mostra as cópias repetidas e o fim do evento.
 
 ## Como rodar
 
@@ -82,6 +217,9 @@ PYTHONPATH=src python3 -m modulo2
 
 # Tudo no mesmo computador (127.0.0.1), para testar sem o Módulo 1
 PYTHONPATH=src python3 -m modulo2 --rede config/rede-local.json
+
+# Mesmo computador, junto com os módulos dos colegas (veja "Como testar o seu módulo")
+PYTHONPATH=src python3 -m modulo2 --rede config/rede-demo.json
 ```
 
 Opções: `--rede ARQ`, `--ajustes ARQ` (padrão `config/ajustes.json`), `--log ARQ` (padrão `logs/eventos.jsonl`) e `--sem-tela`.
@@ -114,7 +252,7 @@ python3 ferramentas/simulador_mu.py --sem-resposta --apos 1                #    
 - **Curvas:** NI, MI e EI.
 - **Regras:** `dial` entre 0,05 e 1,0; `pickup` menor que `limite50`; todos os valores maiores que zero.
 
-**`config/rede.json`**: `ipBind`, `broadcast`, as 3 portas, `destinosExtrasTrip` (IPs que recebem o trip também em unicast, por exemplo o Módulo 6), `ipMUPorFormula`, `rcvbufBytes` e `timeoutMUs` (padrão 1 s).
+**`config/rede.json`**: `ipBind`, `broadcast`, as 3 portas, `destinosExtrasTrip` (IPs que recebem o trip também em unicast, por exemplo o Módulo 6), `ipMUPorFormula`, `rcvbufBytes`, `timeoutMUs` (padrão 1 s) e `compartilharPorta` (padrão `false`; `true` deixa outros programas do mesmo computador ouvirem a porta 5000).
 
 ## Como funciona por dentro
 
@@ -139,7 +277,8 @@ Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md).
 ├── config/
 │   ├── ajustes.json        curva, pickup, dial e limite50 por MU
 │   ├── rede.json           IPs e portas da rede WiFi
-│   └── rede-local.json     tudo em 127.0.0.1, para testar sozinho
+│   ├── rede-local.json     tudo em 127.0.0.1, para testar sozinho
+│   └── rede-demo.json      mesmo computador com outros módulos (broadcast, portas compartilhadas)
 ├── src/modulo2/
 │   ├── main.py             liga tudo, prioridade, Ctrl+C
 │   ├── modelos.py          tipos de dados (pacote, ajustes, disparo, estados)
@@ -161,7 +300,7 @@ Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md).
 │   ├── medir.sh            roda os ensaios T9 e T10
 │   ├── analisar_rt01.py    resume o RT-01 a partir do log
 │   └── grafico_rt01.py     gráfico do resultado medido
-├── testes/                 108 testes em pytest
+├── testes/                 111 testes em pytest
 └── docs/
     ├── arquitetura.md      threads, filas e interfaces
     ├── resultado-medido.md tabela e conclusão do RT-01
@@ -173,7 +312,7 @@ Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install pytest
-.venv/bin/pytest -q          # 108 passed
+.venv/bin/pytest -q          # 111 passed
 ```
 
 Cobrem os ensaios **T1–T8 e T11–T15** do relatório:

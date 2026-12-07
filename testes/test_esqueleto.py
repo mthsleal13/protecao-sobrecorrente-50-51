@@ -132,3 +132,30 @@ def test_99_3_no_meio_das_medidas_nao_vira_pacote_perdido(m2):
     time.sleep(0.3)
     mu = m2.registro.obter(1)
     assert mu.lacunas == 5 and mu.perdidos == 0
+
+
+def _cfg(portas, compartilhar):
+    p_medidas, p_mu, p_eventos = portas
+    return ConfigRede("127.0.0.1", "127.0.0.1", p_medidas, p_mu, p_eventos,
+                      (), False, 1024 * 1024, 1.0, compartilhar)
+
+
+def test_sem_compartilhar_segundo_modulo2_da_porta_ocupada(portas_livres):
+    a = CanalUDP(_cfg(portas_livres, False))
+    try:
+        with pytest.raises(OSError):
+            CanalUDP(_cfg(portas_livres, False))
+    finally:
+        a.fechar()
+
+
+def test_compartilhando_outro_programa_ouve_a_mesma_porta(portas_livres):
+    a = CanalUDP(_cfg(portas_livres, True))
+    outro = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)       # ex.: Módulo 4
+    outro.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    outro.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    try:
+        outro.bind(("127.0.0.1", portas_livres[0]))                # não dá erro
+    finally:
+        outro.close()
+        a.fechar()

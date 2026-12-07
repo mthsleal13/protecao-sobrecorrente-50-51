@@ -90,3 +90,14 @@ def test_arquivo_sem_mudanca_nao_recarrega(tmp_path, log):
 def test_partida_com_arquivo_invalido_nao_comeca(tmp_path, log):
     with pytest.raises(ErroConfig):
         ConfigAjustes(tmp_path / "nao_existe.json", log)
+
+
+def test_compartilhar_porta_e_opcional_e_desligado_por_padrao(tmp_path):
+    rede = ler_config_rede(RAIZ / "config/rede.json")
+    assert rede.compartilhar_porta is False
+    obj = json.loads((RAIZ / "config/rede.json").read_text())
+    obj["compartilharPorta"] = "sim"
+    arq = tmp_path / "rede.json"
+    arq.write_text(json.dumps(obj))
+    with pytest.raises(ErroConfig):
+        ler_config_rede(arq)
