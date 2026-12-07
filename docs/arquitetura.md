@@ -36,14 +36,17 @@ Regras de projeto:
 
 | De → para | Interface |
 |---|---|
-| rede → receptora | `CanalUDP.receber() -> (bytes, ip)` |
+| rede → receptora | `CanalUDP.receber() -> (bytes, ip) \| None` (None = nada em 0,2 s) |
 | receptora → pacotes | `ler_uri(bytes)`, `ler_pacote_medida(obj, uri, ip, t_ns, t_iso) -> PacoteMedida` |
 | receptora → registro | `RegistroMUs.obter_ou_criar(id_mu) -> (ThreadMU, nova)` |
 | receptora → MU | `ThreadMU.entregar(PacoteMedida) -> bool` (não bloqueia) |
-| MU → funções | `escolher_fase(medidas)`, `delta_t(smp, smp_ant)`, `Funcao50.avaliar(i50, sat, aj)`, `Funcao51.avaliar(i51, dt, aj)` |
+| MU → funções | `escolher_fase(medidas) -> PiorFase \| None`, `delta_t(smp, smp_ant, dt_relogio)`, `Funcao50.avaliar(i50, saturada, limite50)`, `Funcao51.avaliar(i51, dt, curva)` |
 | MU → config | `ConfigAjustes.ajustes_para(id_mu) -> Ajustes` |
-| MU → trip | `GeradorTrip.disparar(Disparo) -> idEventoProtecao` |
+| MU → trip | `GeradorTrip.disparar(Disparo) -> idEventoProtecao`, `GeradorTrip.fim_evento(Disparo, idEventoProtecao, duracao_ms)` |
 | trip → rede | `CanalUDP.enviar_evento(bytes)`, `CanalUDP.enviar_para_mu(bytes, id_mu, ip)` |
+| supervisor → rede | `CanalUDP.receber_resposta_mu(espera_s) -> (bytes, ip) \| None` |
+| supervisor → trip | `GeradorTrip.reenviar_pendentes()`, `GeradorTrip.confirmar(ref_num_pct, reconhecido)` |
+| supervisor → registro | `RegistroMUs.listar()`, `RegistroMUs.remover(id_mu, so_se=thread)` |
 | supervisor → MU | `ThreadMU.encerrar()`; lê `ultimo_pacote_ns` |
 | todos → log | `LogEventos.registrar(tipo, **dados)` |
 
