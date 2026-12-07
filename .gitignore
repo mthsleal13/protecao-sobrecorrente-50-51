@@ -4,3 +4,17 @@ __pycache__/
 logs/
 .pytest_cache/
 .DS_Store
+
+# Relatório (PDF) e anotações de estudo: ficam só no computador
+*.pdf
+docs/curvas.md
+docs/funcoes.md
+docs/modelos-e-pacotes.md
+docs/rede-e-receptor.md
+docs/protecao-e-registro.md
+docs/trip.md
+docs/supervisor-e-config.md
+docs/log-e-main.md
+docs/ferramentas.md
+docs/testes.md
+docs/roteiro-estudo.md

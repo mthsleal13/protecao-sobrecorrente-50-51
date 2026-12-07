@@ -1,6 +1,6 @@
 # Arquitetura do Módulo 2
 
-Plano. O código ainda não foi escrito: os nomes de funções abaixo são as interfaces previstas.
+Como o Módulo 2 está montado: threads, filas e as interfaces entre os arquivos (o código segue este plano).
 
 Base: relatório TR-02 v1.0 (31/10/2026), seções 1.2, 2.4, 3.1 a 3.5.
 Mudança de 01/12/2026: **Módulo 1 → Módulo 2 e Módulo 2 → demais módulos por WiFi.**
