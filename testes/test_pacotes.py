@@ -100,7 +100,7 @@ def disparo_codigo_3():
 def test_t5_trip_igual_ao_codigo_3(disparo_codigo_3):
     dados = montar_trip(disparo_codigo_3, 42, 1, 118, "2026-10-30T14:32:05.472Z")
     assert json.loads(dados) == {
-        "uri": "101/1", "versaoSchema": "1.0", "idOrigem": "M2", "numPct": 118,
+        "uri": "101/1", "versaoSchema": "1.0", "evento": "TRIP", "idOrigem": "M2", "numPct": 118,
         "idMU": 3, "svID": "MU03", "idEventoProtecao": 42, "copia": 1,
         "funcao": "50", "fase": "A", "corrente": 41.237, "ajuste": 30.0, "idEventoMU": 7,
         "timeStampingMedida": "2026-10-30T14:32:05.470Z",
@@ -118,7 +118,7 @@ def test_copia_fora_de_1_a_3_da_erro(disparo_codigo_3):
 def test_fim_de_evento_igual_ao_codigo_4(disparo_codigo_3):
     dados = montar_fim_evento(disparo_codigo_3, 42, 121, "2026-10-30T14:32:06.852Z", 1380)
     assert json.loads(dados) == {
-        "uri": "101/2", "versaoSchema": "1.0", "idOrigem": "M2", "numPct": 121, "idMU": 3,
+        "uri": "101/2", "versaoSchema": "1.0", "evento": "FIM_EVENTO", "idOrigem": "M2", "numPct": 121, "idMU": 3,
         "svID": "MU03", "idEventoProtecao": 42, "funcao": "50",
         "timeStampingFim": "2026-10-30T14:32:06.852Z", "duracaoMs": 1380, "teste": False,
     }

@@ -63,11 +63,13 @@ Todos os pacotes são **JSON em UDP** e têm no máximo 1472 bytes.
 | **99/3** | Módulo 1 → Módulo 2 | 5000 | estado e saúde da MU (a cada 1 s); o Módulo 2 só usa o `numPct` |
 | **100/10** | Módulo 2 → MU | 5001 | `idMU`, `idOrigem` = "M2", `numPct`, `comando` = 0 (evento reconhecido), `parametro1` = 5 (o 99/2 passa a sair a cada 5 ms) |
 | resposta ao 100/10 | MU → Módulo 2 | porta de origem do 100/10 | `refNumPct`, `reconhecimento` (a MU manda também `resultado`, `codigoErro` e `estado`) |
-| **101/1** trip | Módulo 2 → todos | 5002 | `idMU`, `svID`, `idEventoProtecao`, `copia` (1, 2, 3), `funcao` ("50"/"51"), `fase`, `corrente`, `ajuste`, `timeStampingMedida`, `timeStampingRecepcao`, `timeStampingTrip`, `teste` |
-| **101/2** fim do evento | Módulo 2 → todos | 5002 | `idMU`, `idEventoProtecao`, `funcao`, `timeStampingFim`, `duracaoMs`, `teste` |
+| **101/1** trip | Módulo 2 → todos | 5002 | `evento` = "TRIP", `idMU`, `svID`, `idEventoProtecao`, `copia` (1, 2, 3), `funcao` ("50"/"51"), `fase`, `corrente`, `ajuste`, `timeStampingMedida`, `timeStampingRecepcao`, `timeStampingTrip`, `teste` |
+| **101/2** fim do evento | Módulo 2 → todos | 5002 | `evento` = "FIM_EVENTO", `idMU`, `idEventoProtecao`, `funcao`, `timeStampingFim`, `duracaoMs`, `teste` |
 
 **Regras que os outros módulos precisam saber:**
-- As 3 cópias de um trip têm o **mesmo `idEventoProtecao`**: o relé abre na 1ª e ignora as outras.
+- As 3 cópias de um trip têm o **mesmo `idEventoProtecao`**: o relé abre na 1ª e ignora as outras. Quem conta eventos (Módulo 4) também deve ignorar as cópias repetidas.
+- O campo `evento` ("TRIP" ou "FIM_EVENTO") diz o tipo do pacote em texto, para facilitar as condições do Módulo 4.
+- Dois programas no mesmo computador ouvindo a porta 5002 (por exemplo, os Módulos 4 e 6) precisam abrir o socket com `SO_REUSEADDR`/`SO_REUSEPORT`.
 - Campos desconhecidos são ignorados, então dá para acrescentar campos sem quebrar nada.
 - O 100/10 é reenviado até 3 vezes (a cada 100 ms) com o **mesmo `numPct`**, até a MU responder.
 - O 100/10 vai para o **IP de origem** do pacote da MU (funciona com DHCP).

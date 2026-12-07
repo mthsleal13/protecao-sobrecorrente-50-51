@@ -32,6 +32,10 @@ URIS_MEDIDA = frozenset({URI_MEDIDAS_PERIODICAS, URI_MEDIDAS_ALTERACAO})
 
 URI_TRIP = "101/1"
 URI_FIM_EVENTO = "101/2"
+# Nome do evento em texto, para facilitar as condições do Módulo 4
+# (ex.: evento == "TRIP" && idMU == 3). Quem não conhece, ignora.
+EVENTO_TRIP = "TRIP"
+EVENTO_FIM = "FIM_EVENTO"
 URI_CONTROLE = "100/10"
 COMANDO_EVENTO_RECONHECIDO = 0
 CADENCIA_RECONHECIDO_MS = 5    # parametro1 do 100/10: MU passa a 5 ms
@@ -215,6 +219,7 @@ def montar_trip(
     obj: dict[str, Any] = {
         "uri": URI_TRIP,
         "versaoSchema": VERSAO_SCHEMA,
+        "evento": EVENTO_TRIP,
         "idOrigem": ID_ORIGEM,
         "numPct": num_pct,
         "idMU": pacote.id_mu,
@@ -243,6 +248,7 @@ def montar_fim_evento(
     return _serializar({
         "uri": URI_FIM_EVENTO,
         "versaoSchema": VERSAO_SCHEMA,
+        "evento": EVENTO_FIM,
         "idOrigem": ID_ORIGEM,
         "numPct": num_pct,
         "idMU": pacote.id_mu,
