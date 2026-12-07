@@ -43,6 +43,11 @@ class RegistroMUs:
             self._mus[id_mu] = mu
             return mu, True
 
+    def obter(self, id_mu: int) -> ThreadMU | None:
+        """A thread da MU, se existir (não cria). Usado para o 99/3 e as respostas."""
+        with self._trava:
+            return self._mus.get(id_mu)
+
     def remover(self, id_mu: int, so_se: ThreadMU | None = None) -> ThreadMU | None:
         """Tira a MU da lista e pede para a thread terminar (cenário 6).
 

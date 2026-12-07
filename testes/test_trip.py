@@ -94,3 +94,10 @@ def test_10_mus_disparando_juntas_tem_ids_diferentes(gerador, disparo):
     for t in threads:
         t.join()
     assert sorted(ids) == list(range(1, 11))
+
+
+def test_confirmar_devolve_o_id_da_mu(gerador, canal, disparo):
+    gerador.disparar(disparo)
+    num_pct = json.loads(canal.para_mu[0][0])["numPct"]
+    assert gerador.confirmar(num_pct, True) == disparo.pacote.id_mu
+    assert gerador.confirmar(num_pct, True) is None      # já foi confirmado

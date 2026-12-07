@@ -74,7 +74,12 @@ class ThreadMU(threading.Thread):
         # "sem pacote há muito tempo" para o supervisor.
         self.ultimo_pacote_ns: int = relogio.agora_ns()
         self.processados = 0
-        self.perdidos = 0          # lacunas no numPct (RF-13)
+        # Perdas (RF-13). O numPct da MU sobe em TODO pacote que ela manda
+        # (RF-26 do Módulo 1), inclusive o 99/3 e a resposta ao 100/10, que
+        # não passam por esta fila. Por isso eles são descontados das lacunas.
+        self.lacunas = 0           # números de numPct que não chegaram na fila
+        self.estados_vistos = 0    # 99/3 desta MU (só a receptora escreve)
+        self.respostas_vistas = 0  # respostas ao 100/10 (só o supervisor escreve)
         self.fila_maxima = 0       # maior tamanho da fila (ensaio T10)
 
     # ------------------------------------------------------------------
@@ -92,6 +97,11 @@ class ThreadMU(threading.Thread):
         if tamanho > self.fila_maxima:
             self.fila_maxima = tamanho
         return True
+
+    @property
+    def perdidos(self) -> int:
+        """Pacotes perdidos de verdade: lacunas menos o 99/3 e as respostas."""
+        return max(0, self.lacunas - self.estados_vistos - self.respostas_vistas)
 
     def encerrar(self) -> None:
         """Supervisor pede para terminar (1 s sem pacote: cenário 6)."""
@@ -133,7 +143,7 @@ class ThreadMU(threading.Thread):
         if self._num_pct_ant is not None:
             lacuna = pacote.num_pct - self._num_pct_ant - 1
             if lacuna > 0:
-                self.perdidos += lacuna
+                self.lacunas += lacuna
         self._num_pct_ant = pacote.num_pct
 
         # 2. Δt pelo smpCnt (pelo relógio só se a lacuna passar de 1 s).

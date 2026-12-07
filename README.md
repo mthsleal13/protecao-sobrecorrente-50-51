@@ -19,24 +19,50 @@ Medido em cerca de 17 000 trips: **mediana de 0,5 ms** (veja [Resultado medido](
 
 ## O que entra e o que sai pela rede
 
+Quem conversa com quem:
+
+```mermaid
+flowchart LR
+    M1["<b>Módulo 1</b><br/>MUs (medição)"]
+    M2["<b>Módulo 2</b><br/>proteção 50/51"]
+    OUT["<b>Módulos 3, 6...</b><br/>supervisão, relé"]
+
+    M1 -- "99/1, 99/2, 99/3<br/>medidas e estado<br/>(porta 5000)" --> M2
+    M2 -- "100/10<br/>evento reconhecido<br/>(porta 5001)" --> M1
+    M2 -- "101/1 trip e 101/2 fim<br/>(broadcast, porta 5002)" --> OUT
 ```
- Módulo 1 (MUs)                         Módulo 2                          Outros módulos (3, 6, ...)
- ──────────────                         ────────                          ─────────────────────────
- 99/1 medidas a cada 10 ms   ──5000──▶                    ──5002 (broadcast)──▶ 101/1 TRIP (3 cópias)
- 99/2 rajada na falta (0,83 ms) ─5000─▶  F50 / F51        ──5002 (broadcast)──▶ 101/2 fim do evento
- 99/3 estado da MU           ──5000──▶
-                             ◀──5001── 100/10 "evento reconhecido" (para a MU que disparou)
- resposta ao 100/10          ──────▶  (refNumPct, reconhecimento)
+
+O que acontece numa falta, passo a passo:
+
+```mermaid
+sequenceDiagram
+    participant MU as Módulo 1 (MU)
+    participant M2 as Módulo 2
+    participant R as Módulos 3, 6...
+
+    loop operação normal
+        MU->>M2: 99/1 medidas (a cada 10 ms)
+        MU->>M2: 99/3 estado da MU (a cada 1 s)
+    end
+    Note over MU: curto-circuito!
+    MU->>M2: 99/2 rajada (a cada 0,83 ms)
+    Note over M2: função 50 ou 51 decide
+    M2->>R: 101/1 TRIP, 3 cópias (em até 5 ms)
+    M2->>MU: 100/10 evento reconhecido
+    MU-->>M2: resposta ao 100/10
+    MU->>M2: 99/2 mais lento (a cada 5 ms)
+    Note over MU: corrente volta ao normal
+    M2->>R: 101/2 fim do evento (após 100 ms)
 ```
 
 Todos os pacotes são **JSON em UDP** e têm no máximo 1472 bytes.
 
 | Pacote | Direção | Porta | Campos principais |
 |---|---|---|---|
-| **99/1** e **99/2** | Módulo 1 → Módulo 2 | 5000 | `uri`, `versaoSchema` (1.x), `idMU` (1–254), `svID`, `numPct`, `smpCnt` (0–9599), `timeStamping`, `teste`, `idEvento` (opcional), `medidas`: lista de `{fase, corrente, correnteMeioCiclo, qualidade, flags}` |
-| **99/3** | Módulo 1 → Módulo 2 | 5000 | só indica que a MU está viva |
-| **100/10** | Módulo 2 → MU | 5001 | `idMU`, `idOrigem` = "M2", `numPct`, `comando` = 0 (evento reconhecido), `parametro1` = 5 |
-| resposta ao 100/10 | MU → Módulo 2 | porta de origem do 100/10 | `refNumPct`, `reconhecimento` |
+| **99/1** e **99/2** | Módulo 1 → Módulo 2 | 5000 | `uri`, `versaoSchema` (1.x), `idMU` (1–254), `svID`, `numPct`, `smpCnt` (0–9599), `timeStamping`, `teste`, `idEvento` (só no 99/2), `medidas`: lista de `{fase, corrente, correnteMeioCiclo, qualidade, flags}` |
+| **99/3** | Módulo 1 → Módulo 2 | 5000 | estado e saúde da MU (a cada 1 s); o Módulo 2 só usa o `numPct` |
+| **100/10** | Módulo 2 → MU | 5001 | `idMU`, `idOrigem` = "M2", `numPct`, `comando` = 0 (evento reconhecido), `parametro1` = 5 (o 99/2 passa a sair a cada 5 ms) |
+| resposta ao 100/10 | MU → Módulo 2 | porta de origem do 100/10 | `refNumPct`, `reconhecimento` (a MU manda também `resultado`, `codigoErro` e `estado`) |
 | **101/1** trip | Módulo 2 → todos | 5002 | `idMU`, `svID`, `idEventoProtecao`, `copia` (1, 2, 3), `funcao` ("50"/"51"), `fase`, `corrente`, `ajuste`, `timeStampingMedida`, `timeStampingRecepcao`, `timeStampingTrip`, `teste` |
 | **101/2** fim do evento | Módulo 2 → todos | 5002 | `idMU`, `idEventoProtecao`, `funcao`, `timeStampingFim`, `duracaoMs`, `teste` |
 
@@ -133,7 +159,7 @@ Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md).
 │   ├── medir.sh            roda os ensaios T9 e T10
 │   ├── analisar_rt01.py    resume o RT-01 a partir do log
 │   └── grafico_rt01.py     gráfico do resultado medido
-├── testes/                 103 testes em pytest
+├── testes/                 108 testes em pytest
 └── docs/
     ├── arquitetura.md      threads, filas e interfaces
     ├── resultado-medido.md tabela e conclusão do RT-01
@@ -145,7 +171,7 @@ Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install pytest
-.venv/bin/pytest -q          # 103 passed
+.venv/bin/pytest -q          # 108 passed
 ```
 
 Cobrem os ensaios **T1–T8 e T11–T15** do relatório:
@@ -172,14 +198,29 @@ Ensaios **T9** (1 MU em falta) e **T10** (10 MUs em falta ao mesmo tempo), no ma
 Os trips acima de 5 ms são **pausas do macOS**: várias MUs atrasaram no mesmo milissegundo. O macOS não é um sistema de tempo real; para garantir o pior caso, o próximo passo é Linux com `SCHED_FIFO`.
 Para repetir: `./ferramentas/medir.sh normal` ou `sudo ./ferramentas/medir.sh sudo`. Detalhes em [`docs/resultado-medido.md`](docs/resultado-medido.md).
 
+## Compatibilidade com o Módulo 1
+
+Conferido com o documento de requisitos do Módulo 1 (seção 8 e Apêndice A):
+
+| Ponto | O que o Módulo 1 faz | No Módulo 2 |
+|---|---|---|
+| Saturação do sensor | vem na lista `flags` (`SATURACAO`); `qualidade` é só `BOA`, `QUESTIONAVEL` ou `INVALIDA` | aceita nos dois lugares; saturada conta como acima do `limite50` |
+| `qualidade` | `INVALIDA` em falha da MU | fase `INVALIDA` é ignorada; `QUESTIONAVEL` é usada |
+| Fase `N` | corrente residual (iA + iB + iC) | fica **fora** da 50 e da 51 (seria a 50N/51N) |
+| 99/1 sem `correnteMeioCiclo` | só o 99/2 traz o meio ciclo | a 50 usa a corrente de 1 ciclo no 99/1 |
+| `numPct` | sobe em **todo** pacote da MU, inclusive 99/3 e respostas | esses pacotes são descontados: não contam como perdidos |
+| `parametro1` do 100/10 | período do 99/2 depois do reconhecimento, em ms | 5 ms |
+| Comando repetido | mesma origem e `numPct` → mesma resposta, sem reaplicar | o reenvio usa o mesmo `numPct` |
+| Campos desconhecidos | devem ser ignorados | ignorados |
+
+**Atenção na montagem da rede:**
+- A MU **só aceita comandos de IPs da lista `ipsPermitidos`** (padrão: 192.168.10.21, .31 e .41). O computador do Módulo 2 precisa ter um desses IPs fixos, por exemplo **192.168.10.21**, ou a lista precisa ser mudada pelo 100/11. Sem isso, a MU responde ao 100/10 com `reconhecimento: false`.
+- O Módulo 1 foi especificado em **Ethernet**, com o WiFi desligado (RNF-05). O Módulo 2 funciona igual nas duas redes: o que muda é a latência, que ainda precisa ser medida.
+
 ## Limitações e pendências
 
 - O pior caso do RT-01 não é garantido no macOS (veja acima).
-- Ainda não foi testado com as MUs de verdade, só com o simulador.
-- **Com o Módulo 1, falta confirmar:**
-  - se a saturação vem em `qualidade` ou em `flags`;
-  - quais campos o 99/1 traz;
-  - o significado de `parametro1` no 100/10.
+- Ainda não foi testado com as MUs de verdade, só com o simulador (que segue o formato do Módulo 1).
 - Com WiFi, a latência da rede (Módulo 1 → 2 e Módulo 2 → 6) ainda precisa ser medida.
 
 ## Licença

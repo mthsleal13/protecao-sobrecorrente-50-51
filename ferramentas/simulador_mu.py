@@ -47,9 +47,25 @@ class MU:
         self.id_evento = 0
         self.inicio_falta = 0.0
         self.proximo_envio = time.perf_counter()
+        self.proximo_estado = time.perf_counter() + 1.0
+        self.trava = threading.Lock()      # numPct é usado por 2 threads
+
+    def novo_num_pct(self) -> int:
+        """Como na MU real (RF-26): TODO pacote gasta um numPct."""
+        with self.trava:
+            self.num_pct += 1
+            return self.num_pct
+
+    def pacote_estado(self) -> bytes:
+        """99/3 (estado e saúde), enviado a cada 1 s."""
+        return json.dumps({
+            "uri": "99/3", "versaoSchema": "1.0", "idMU": self.id, "svID": f"MU{self.id:02d}",
+            "numPct": self.novo_num_pct(), "estado": "FALTA" if self.em_falta else "NORMAL",
+            "teste": True, "timeStamping": agora_iso(), "falhas": [],
+        }, separators=(",", ":")).encode()
 
     def pacote(self) -> bytes:
-        self.num_pct += 1
+        num_pct = self.novo_num_pct()
         self.amostras += self.passo
         medidas = []
         for fase in "ABC":
@@ -62,7 +78,7 @@ class MU:
         obj = {
             "uri": "99/2" if self.em_falta else "99/1",
             "versaoSchema": "1.0", "idMU": self.id, "svID": f"MU{self.id:02d}",
-            "numPct": self.num_pct, "estado": "FALTA" if self.em_falta else "NORMAL",
+            "numPct": num_pct, "estado": "FALTA" if self.em_falta else "NORMAL",
             "teste": True, "smpCnt": self.amostras % AMOSTRAS_POR_S,
             "timeStamping": agora_iso(), "medidas": medidas,
         }
@@ -100,7 +116,10 @@ def ouvir_comandos(sock: socket.socket, mus: dict[int, MU], responder: bool) -> 
         if cmd.get("comando") == 0 and mu.em_falta:
             mu.passo = PASSO_RECONHECIDO              # rajada cai para 5 ms
         resposta = {"uri": "100/10", "versaoSchema": "1.0", "idMU": mu.id,
-                    "refNumPct": cmd.get("numPct"), "reconhecimento": True, "resultado": "OK"}
+                    "svID": f"MU{mu.id:02d}", "numPct": mu.novo_num_pct(),
+                    "refNumPct": cmd.get("numPct"), "reconhecimento": True,
+                    "resultado": "OK", "codigoErro": 0,
+                    "estado": "FALTA" if mu.em_falta else "NORMAL"}
         sock.sendto(json.dumps(resposta).encode(), origem)
 
 
@@ -174,6 +193,9 @@ def main() -> None:
                 while mu.proximo_envio <= agora:
                     envio.sendto(mu.pacote(), (args.destino, args.porta))
                     mu.proximo_envio += mu.passo / AMOSTRAS_POR_S
+                if mu.proximo_estado <= agora:
+                    envio.sendto(mu.pacote_estado(), (args.destino, args.porta))
+                    mu.proximo_estado += 1.0
             espera = min(mu.proximo_envio for mu in mus.values()) - time.perf_counter()
             if espera > 0:
                 time.sleep(min(espera, 0.01))

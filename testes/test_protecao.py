@@ -134,3 +134,13 @@ def test_remover_so_se_for_a_mesma_thread(config, trip, log):
     assert reg.remover(1, so_se=object()) is None          # outra thread: não remove
     assert reg.remover(1, so_se=velha) is velha
     reg.encerrar_todas()
+
+
+def test_rf13_99_3_e_respostas_nao_contam_como_perdidos(mu, pacotes_99_1):
+    """No Módulo 1, o numPct sobe em todo pacote (RF-26), inclusive 99/3 e respostas."""
+    mu.processar(pacotes_99_1(4.0))
+    mu.processar(pacotes_99_1(4.0, pular=2))   # 2 números "sumiram" da fila...
+    mu.estados_vistos += 1                     # ...um era um 99/3
+    mu.respostas_vistas += 1                   # ...e outro, a resposta ao 100/10
+    assert mu.lacunas == 2
+    assert mu.perdidos == 0

@@ -143,13 +143,18 @@ class GeradorTrip:
         with self._trava:
             self._pendentes[num_pct] = Pendente(id_mu, ip, num_pct, dados, relogio.agora_ns())
 
-    def confirmar(self, ref_num_pct: int, reconhecido: bool) -> None:
-        """A MU respondeu ao 100/10 (supervisor chama ao ler a resposta)."""
+    def confirmar(self, ref_num_pct: int, reconhecido: bool) -> int | None:
+        """A MU respondeu ao 100/10 (supervisor chama ao ler a resposta).
+
+        Devolve o idMU que respondeu (None se não havia nada pendente).
+        """
         with self._trava:
             pendente = self._pendentes.pop(ref_num_pct, None)
-        if pendente is not None:
-            self._log.registrar("reconhecimento", idMU=pendente.id_mu, numPct=ref_num_pct,
-                                reconhecido=reconhecido, reenvios=pendente.reenvios)
+        if pendente is None:
+            return None
+        self._log.registrar("reconhecimento", idMU=pendente.id_mu, numPct=ref_num_pct,
+                            reconhecido=reconhecido, reenvios=pendente.reenvios)
+        return pendente.id_mu
 
     def reenviar_pendentes(self) -> None:
         """Supervisor chama a cada 100 ms: reenvia o que está sem resposta."""

@@ -33,11 +33,14 @@ class Canal(Protocol):
 
 
 class FilaMU(Protocol):
+    estados_vistos: int
+
     def entregar(self, pacote: PacoteMedida) -> bool: ...
 
 
 class Registro(Protocol):
     def obter_ou_criar(self, id_mu: int) -> tuple[FilaMU, bool]: ...
+    def obter(self, id_mu: int) -> FilaMU | None: ...
 
 
 class Log(Protocol):
@@ -101,6 +104,7 @@ class Receptora(threading.Thread):
             if uri not in URIS_MEDIDA:
                 if uri == URI_ESTADO_MU:
                     self.estado_mu += 1
+                    self._anotar_estado(obj)
                 else:
                     self.ignorados += 1
                 return
@@ -121,6 +125,14 @@ class Receptora(threading.Thread):
         else:
             self.fila_cheia += 1
             self._log.registrar("fila_cheia", idMU=pacote.id_mu, numPct=pacote.num_pct)
+
+    def _anotar_estado(self, obj: dict) -> None:
+        """O 99/3 também gasta um numPct da MU: avisa a thread dela."""
+        id_mu = obj.get("idMU")
+        if isinstance(id_mu, int) and not isinstance(id_mu, bool):
+            mu = self._registro.obter(id_mu)
+            if mu is not None:
+                mu.estados_vistos += 1
 
     def contadores(self) -> dict[str, int]:
         """Foto dos contadores, para o log e para os ensaios."""

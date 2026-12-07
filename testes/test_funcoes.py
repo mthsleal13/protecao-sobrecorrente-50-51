@@ -121,3 +121,15 @@ def test_abaixo_do_pickup_o_balde_esvazia():
 def test_no_pickup_nunca_dispara():
     curva = criar_curva("NI", 6, 0.1)
     assert pacotes_ate_disparar([6.0] * 1000, 0.01, curva) is None
+
+
+def test_fase_n_residual_fica_fora_da_50_e_da_51():
+    """O Módulo 1 manda a fase N (iA + iB + iC); ela é da 50N/51N, não daqui."""
+    m = medidas() + [MedidaFase("N", 90.0, 95.0, "BOA")]
+    pior = escolher_fase(m)
+    assert (pior.fase50, pior.fase51) == ("A", "A")
+
+
+def test_so_a_fase_n_valida_devolve_none():
+    m = [MedidaFase("A", 5.0, None, "INVALIDA"), MedidaFase("N", 90.0, None, "BOA")]
+    assert escolher_fase(m) is None

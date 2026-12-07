@@ -52,6 +52,12 @@ class Modulo2:
                   "numPct": n, "smpCnt": (n * 96) % 9600, "timeStamping": "t", "medidas": medidas}
         self.envio.sendto(json.dumps(pacote).encode(), ("127.0.0.1", self.cfg.porta_medidas))
 
+    def enviar_estado(self, id_mu):
+        """99/3: também gasta um numPct da MU (RF-26 do Módulo 1)."""
+        n = self.numpct[id_mu] = self.numpct.get(id_mu, 0) + 1
+        pacote = {"uri": "99/3", "versaoSchema": "1.0", "idMU": id_mu, "numPct": n}
+        self.envio.sendto(json.dumps(pacote).encode(), ("127.0.0.1", self.cfg.porta_medidas))
+
     def trips_recebidos(self):
         trips = []
         try:
@@ -116,3 +122,13 @@ def test_t13_lixo_na_porta_nao_derruba_nada(m2):
     time.sleep(0.2)
     assert m2.receptora.invalidos == 3
     assert m2.receptora.entregues == 1 and m2.receptora.is_alive()
+
+
+def test_99_3_no_meio_das_medidas_nao_vira_pacote_perdido(m2):
+    for _ in range(5):
+        m2.enviar(1)
+        m2.enviar_estado(1)
+    m2.enviar(1)
+    time.sleep(0.3)
+    mu = m2.registro.obter(1)
+    assert mu.lacunas == 5 and mu.perdidos == 0

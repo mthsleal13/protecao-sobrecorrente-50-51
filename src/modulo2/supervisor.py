@@ -21,11 +21,12 @@ CICLOS_POR_GC: int = 10         # coleta de lixo curta a cada 1 s
 
 class Registro(Protocol):
     def listar(self) -> list[ThreadMU]: ...
+    def obter(self, id_mu: int) -> ThreadMU | None: ...
     def remover(self, id_mu: int, so_se: ThreadMU | None = None) -> ThreadMU | None: ...
 
 
 class Trip(Protocol):
-    def confirmar(self, ref_num_pct: int, reconhecido: bool) -> None: ...
+    def confirmar(self, ref_num_pct: int, reconhecido: bool) -> int | None: ...
     def reenviar_pendentes(self) -> None: ...
 
 
@@ -93,7 +94,11 @@ class Supervisor(threading.Thread):
             except PacoteInvalido as erro:
                 self._log.registrar("resposta_invalida", ip=ip, motivo=str(erro))
                 continue
-            self._trip.confirmar(ref, reconhecido)
+            id_mu = self._trip.confirmar(ref, reconhecido)
+            # A resposta também gasta um numPct da MU: não é pacote perdido.
+            mu = self._registro.obter(id_mu) if id_mu is not None else None
+            if mu is not None:
+                mu.respostas_vistas += 1
 
     # 3. Coleta de lixo curta (seção 3.5.3) --------------------------------
 

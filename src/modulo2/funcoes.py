@@ -2,7 +2,7 @@
 
 Contém:
 - delta_t(smpCnt atual, anterior): intervalo pelo contador de amostras (9600/s);
-- escolher_fase(medidas): pior fase entre A, B e C, ignorando INVALIDA, SATURACAO conta como acima;
+- escolher_fase(medidas): pior fase entre A, B e C (a N fica de fora), ignorando INVALIDA, SATURACAO conta como acima;
 - Funcao50: dispara no 2º pacote seguido acima do limite50 (RF-05);
 - Funcao51: método do "balde", soma Δt / t(I) até chegar a 1 (Figura 8, RF-06).
 
@@ -67,15 +67,20 @@ class PiorFase:
     i51: float         # corrente (RMS de 1 ciclo)
 
 
+FASE_RESIDUAL = "N"     # corrente residual (iA + iB + iC) do Módulo 1
+
+
 def escolher_fase(medidas: Iterable[MedidaFase]) -> PiorFase | None:
     """Escolhe a pior fase para a 50 e para a 51 (RF-04, RF-12).
 
+    - Fase N (corrente residual) é ignorada: ela é das funções 50N/51N,
+      que têm ajustes próprios e não fazem parte deste módulo.
     - Fase INVALIDA é ignorada.
     - Fase SATURACAO vence a disputa da 50 (conta como acima do limite50).
     - Devolve None se nenhuma fase é válida: o pacote não muda o estado
       das funções (Cenário 8).
     """
-    validas = [m for m in medidas if m.valida]
+    validas = [m for m in medidas if m.valida and m.fase != FASE_RESIDUAL]
     if not validas:
         return None
 
