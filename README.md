@@ -181,3 +181,7 @@ Para repetir: `./ferramentas/medir.sh normal` ou `sudo ./ferramentas/medir.sh su
   - quais campos o 99/1 traz;
   - o significado de `parametro1` no 100/10.
 - Com WiFi, a latência da rede (Módulo 1 → 2 e Módulo 2 → 6) ainda precisa ser medida.
+
+## Licença
+
+[MIT](LICENSE): pode usar, copiar e modificar, mantendo o aviso de autoria.
